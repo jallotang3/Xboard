@@ -1,0 +1,2235 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Xboard 客户端 API",
+    "description": "Xboard 面板客户端对接接口文档，涵盖认证、用户、订单、节点、工单等全部客户端所需接口。\n\n## 认证说明\n登录/注册成功后，服务端返回 `auth_data` 字段，其值即为 Bearer Token。\n所有需要认证的接口，请求头需携带：`Authorization: {auth_data}`（auth_data 本身已包含 Bearer 前缀，直接使用即可）。",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://your-domain.com/api/v1",
+      "description": "生产环境（替换为实际域名）"
+    }
+  ],
+  "tags": [
+    { "name": "Guest - 公开接口", "description": "无需登录即可访问" },
+    { "name": "Passport - 认证", "description": "注册、登录、找回密码等" },
+    { "name": "User - 用户信息", "description": "用户基本信息管理" },
+    { "name": "User - 订单", "description": "订单创建与管理" },
+    { "name": "User - 套餐", "description": "订阅套餐查询" },
+    { "name": "User - 节点", "description": "代理节点列表" },
+    { "name": "User - 工单", "description": "客服工单系统" },
+    { "name": "User - 邀请佣金", "description": "邀请码与佣金管理" },
+    { "name": "User - 公告", "description": "站点公告通知" },
+    { "name": "User - 优惠券", "description": "优惠券验证" },
+    { "name": "User - 礼品卡", "description": "礼品卡兑换" },
+    { "name": "User - 知识库", "description": "帮助文档知识库" },
+    { "name": "User - 流量统计", "description": "流量使用统计" },
+    { "name": "User - Telegram", "description": "Telegram 绑定" },
+    { "name": "User - 通用配置", "description": "站点通用配置" },
+    { "name": "Client - 订阅", "description": "客户端订阅与版本" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "登录后获取的 auth_data 字段值（已包含 Bearer 前缀）"
+      }
+    },
+    "parameters": {
+      "AuthorizationHeader": {
+        "name": "Authorization",
+        "in": "header",
+        "required": true,
+        "description": "用户 Bearer Token，登录后从响应的 auth_data 字段获取，格式：Bearer xxxxx",
+        "schema": { "type": "string", "example": "Bearer xxxxxxxxxxxxx" }
+      },
+      "SubscribeToken": {
+        "name": "token",
+        "in": "query",
+        "required": true,
+        "description": "用户订阅 Token，从 /user/getSubscribe 接口的 token 字段获取",
+        "schema": { "type": "string", "example": "abc123def456" }
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "错误描述",
+            "example": "The user does not exist"
+          }
+        }
+      },
+      "AuthData": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "用户订阅 Token（用于生成订阅链接和访问 Client 接口）",
+            "example": "abc123def456"
+          },
+          "auth_data": {
+            "type": "string",
+            "description": "Bearer Token（用于后续所有 User 接口认证，直接放入 Authorization Header）",
+            "example": "Bearer xxxxxxxxxxxxx"
+          },
+          "is_admin": {
+            "type": "boolean",
+            "description": "是否为管理员",
+            "example": false
+          }
+        }
+      },
+      "PlanResource": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "group_id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "基础套餐" },
+          "tags": { "type": "array", "items": { "type": "string" }, "example": ["入门", "稳定"] },
+          "content": { "type": "string", "example": "100GB流量，不限速" },
+          "month_price": { "type": "integer", "nullable": true, "description": "月付价格（分），null表示不支持该周期", "example": 1000 },
+          "quarter_price": { "type": "integer", "nullable": true, "description": "季付价格（分）", "example": 2800 },
+          "half_year_price": { "type": "integer", "nullable": true, "description": "半年付价格（分）", "example": 5000 },
+          "year_price": { "type": "integer", "nullable": true, "description": "年付价格（分）", "example": 9000 },
+          "two_year_price": { "type": "integer", "nullable": true, "description": "两年付价格（分）", "example": null },
+          "three_year_price": { "type": "integer", "nullable": true, "description": "三年付价格（分）", "example": null },
+          "onetime_price": { "type": "integer", "nullable": true, "description": "一次性买断价格（分）", "example": null },
+          "reset_price": { "type": "integer", "nullable": true, "description": "流量重置包价格（分）", "example": 500 },
+          "capacity_limit": { "nullable": true, "description": "购买限制人数，null不限，\"Sold out\"已售罄", "example": 100 },
+          "transfer_enable": { "type": "integer", "description": "流量额度（字节）", "example": 107374182400 },
+          "speed_limit": { "type": "integer", "nullable": true, "description": "限速（Mbps），null不限", "example": null },
+          "device_limit": { "type": "integer", "nullable": true, "description": "同时在线设备数限制，null不限", "example": null },
+          "show": { "type": "boolean", "description": "是否在套餐列表显示", "example": true },
+          "sell": { "type": "boolean", "description": "是否可购买", "example": true },
+          "renew": { "type": "boolean", "description": "是否可续费", "example": true },
+          "reset_traffic_method": { "type": "integer", "description": "重置方式：0跟随系统/1每月1日/2按月/3从不/4每年1日/5按年", "example": 0 },
+          "sort": { "type": "integer", "description": "排序权重", "example": 1 },
+          "created_at": { "type": "integer", "description": "创建时间（Unix时间戳）", "example": 1700000000 },
+          "updated_at": { "type": "integer", "description": "更新时间（Unix时间戳）", "example": 1700000000 }
+        }
+      },
+      "OrderResource": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "user_id": { "type": "integer", "example": 1 },
+          "plan_id": { "type": "integer", "example": 1 },
+          "coupon_id": { "type": "integer", "nullable": true, "example": null },
+          "payment_id": { "type": "integer", "nullable": true, "example": 1 },
+          "trade_no": { "type": "string", "description": "订单号", "example": "TRADE_NO_XXXXXXXX" },
+          "callback_no": { "type": "string", "nullable": true, "example": null },
+          "total_amount": { "type": "integer", "description": "订单总金额（分）", "example": 1000 },
+          "handling_amount": { "type": "integer", "nullable": true, "description": "手续费（分）", "example": null },
+          "balance_amount": { "type": "integer", "description": "已用余额抵扣（分）", "example": 0 },
+          "surplus_amount": { "type": "integer", "description": "升级时旧套餐余额抵扣（分）", "example": 0 },
+          "refund_amount": { "type": "integer", "description": "退款金额（分）", "example": 0 },
+          "discount_amount": { "type": "integer", "description": "优惠券减免（分）", "example": 0 },
+          "status": { "type": "integer", "description": "0待支付 / 1开通中 / 2已取消 / 3已完成", "example": 3 },
+          "period": { "type": "string", "description": "购买周期标识", "example": "month_price" },
+          "created_at": { "type": "integer", "example": 1700000000 },
+          "updated_at": { "type": "integer", "example": 1700000000 },
+          "plan": { "$ref": "#/components/schemas/PlanResource" }
+        }
+      },
+      "NodeResource": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "type": { "type": "string", "description": "协议类型", "enum": ["vmess", "vless", "trojan", "shadowsocks", "hysteria", "tuic", "socks", "anytls"], "example": "vmess" },
+          "version": { "type": "integer", "nullable": true, "description": "协议版本（Hysteria: 1或2）", "example": null },
+          "name": { "type": "string", "description": "节点名称", "example": "香港节点 01" },
+          "rate": { "type": "number", "format": "float", "description": "流量倍率", "example": 1.0 },
+          "tags": { "type": "array", "items": { "type": "string" }, "description": "节点标签", "example": ["HK", "高速"] },
+          "is_online": { "type": "integer", "description": "是否在线：0离线 / 1在线", "example": 1 },
+          "cache_key": { "type": "string", "description": "缓存标识（用于ETag计算）", "example": "xxxx" },
+          "last_check_at": { "type": "integer", "description": "最后检测时间（Unix时间戳）", "example": 1700000000 }
+        }
+      },
+      "TicketResource": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "level": { "type": "integer", "description": "优先级：0低 / 1中 / 2高", "example": 1 },
+          "reply_status": { "type": "integer", "description": "0等待用户回复 / 1等待客服回复", "example": 1 },
+          "status": { "type": "integer", "description": "工单状态：0开启 / 1关闭", "example": 0 },
+          "subject": { "type": "string", "description": "工单标题", "example": "无法连接节点" },
+          "message": { "type": "array", "nullable": true, "description": "消息列表（仅查询单个工单时返回）", "items": { "$ref": "#/components/schemas/TicketMessage" } },
+          "created_at": { "type": "integer", "example": 1700000000 },
+          "updated_at": { "type": "integer", "example": 1700000000 }
+        }
+      },
+      "TicketMessage": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "ticket_id": { "type": "integer", "example": 1 },
+          "user_id": { "type": "integer", "example": 1 },
+          "message": { "type": "string", "example": "消息内容" },
+          "is_me": { "type": "boolean", "description": "true=当前用户发送，false=客服发送", "example": true },
+          "created_at": { "type": "integer", "example": 1700000000 }
+        }
+      },
+      "CouponResource": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "code": { "type": "string", "example": "SAVE10" },
+          "name": { "type": "string", "example": "新用户优惠" },
+          "type": { "type": "integer", "description": "1=固定金额减免（分）/ 2=百分比折扣", "example": 1 },
+          "value": { "type": "integer", "description": "优惠值（type=1时单位为分，type=2时为百分比整数）", "example": 10 },
+          "limit_use": { "type": "integer", "nullable": true, "description": "总可用次数，null不限", "example": 100 },
+          "limit_use_with_user": { "type": "integer", "nullable": true, "description": "每人可用次数，null不限", "example": 1 },
+          "limit_plan_ids": { "type": "array", "nullable": true, "items": { "type": "string" }, "description": "仅限指定套餐可用，null不限" },
+          "limit_period": { "type": "array", "nullable": true, "items": { "type": "string" }, "description": "仅限指定购买周期可用，null不限" },
+          "started_at": { "type": "integer", "nullable": true, "description": "生效时间（Unix时间戳）", "example": 1700000000 },
+          "ended_at": { "type": "integer", "nullable": true, "description": "过期时间（Unix时间戳）", "example": 1730000000 },
+          "created_at": { "type": "integer", "example": 1700000000 },
+          "updated_at": { "type": "integer", "example": 1700000000 }
+        }
+      },
+      "PaymentMethod": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "description": "支付方式ID（结算时作为 method 参数使用）", "example": 1 },
+          "name": { "type": "string", "description": "支付方式显示名称", "example": "支付宝" },
+          "payment": { "type": "string", "description": "支付方式标识符", "example": "AlipayF2F" },
+          "icon": { "type": "string", "nullable": true, "description": "支付方式图标URL", "example": "https://example.com/alipay.png" },
+          "handling_fee_fixed": { "type": "integer", "description": "固定手续费（分）", "example": 0 },
+          "handling_fee_percent": { "type": "number", "description": "百分比手续费（如 1.5 表示 1.5%）", "example": 0 }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/guest/comm/config": {
+      "get": {
+        "tags": ["Guest - 公开接口"],
+        "summary": "获取站点配置",
+        "description": "获取站点基础配置，包括验证码类型、邮箱白名单、服务条款链接等。Flutter 客户端启动时应首先调用此接口，根据配置决定注册页面的表单结构。",
+        "operationId": "guestGetConfig",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "tos_url": { "type": "string", "nullable": true, "description": "服务条款链接", "example": "https://example.com/tos" },
+                        "is_email_verify": { "type": "integer", "description": "是否需要邮箱验证码：0否 / 1是", "example": 1 },
+                        "is_invite_force": { "type": "integer", "description": "是否强制邀请码注册：0否 / 1是", "example": 0 },
+                        "email_whitelist_suffix": { "description": "邮箱域名白名单，为0表示不限制", "example": ["gmail.com", "outlook.com"] },
+                        "is_captcha": { "type": "integer", "description": "是否开启验证码：0否 / 1是", "example": 0 },
+                        "captcha_type": { "type": "string", "description": "验证码类型", "enum": ["recaptcha", "recaptcha_v3", "turnstile"], "example": "recaptcha" },
+                        "recaptcha_site_key": { "type": "string", "nullable": true, "description": "reCAPTCHA v2 站点密钥", "example": "6Le..." },
+                        "recaptcha_v3_site_key": { "type": "string", "nullable": true, "description": "reCAPTCHA v3 站点密钥", "example": "6Le..." },
+                        "recaptcha_v3_score_threshold": { "type": "number", "description": "reCAPTCHA v3 分数阈值", "example": 0.5 },
+                        "turnstile_site_key": { "type": "string", "nullable": true, "description": "Cloudflare Turnstile 站点密钥", "example": "0x..." },
+                        "app_description": { "type": "string", "nullable": true, "description": "站点描述", "example": "高速稳定的代理服务" },
+                        "app_url": { "type": "string", "nullable": true, "description": "站点URL", "example": "https://example.com" },
+                        "logo": { "type": "string", "nullable": true, "description": "站点Logo URL", "example": "https://example.com/logo.png" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/guest/plan/fetch": {
+      "get": {
+        "tags": ["Guest - 公开接口"],
+        "summary": "获取公开套餐列表",
+        "description": "获取所有对外展示的套餐，无需登录，可用于展示落地页套餐信息。",
+        "operationId": "guestGetPlans",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/PlanResource" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/passport/comm/sendEmailVerify": {
+      "post": {
+        "tags": ["Passport - 认证"],
+        "summary": "发送邮箱验证码",
+        "description": "向指定邮箱发送6位数验证码，60秒内不可重复发送，验证码5分钟内有效。",
+        "operationId": "sendEmailVerify",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "description": "接收验证码的邮箱地址", "example": "user@example.com" }
+                }
+              },
+              "example": {
+                "email": "user@example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "发送成功",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } },
+                "example": { "data": true }
+              }
+            }
+          },
+          "400": {
+            "description": "发送失败（60秒内重复请求、邮箱后缀不在白名单等）",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/passport/auth/register": {
+      "post": {
+        "tags": ["Passport - 认证"],
+        "summary": "用户注册",
+        "description": "注册新账号。根据站点配置（/guest/comm/config），可能需要邮箱验证码和/或邀请码。注册成功后直接返回登录凭证。",
+        "operationId": "register",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "description": "注册邮箱", "example": "user@example.com" },
+                  "password": { "type": "string", "minLength": 8, "description": "登录密码，最少8位", "example": "password123" },
+                  "email_code": { "type": "string", "description": "邮箱验证码（is_email_verify=1 时必填）", "example": "123456" },
+                  "invite_code": { "type": "string", "description": "邀请码（is_invite_force=1 时必填）", "example": "ABCD1234" }
+                }
+              },
+              "example": {
+                "email": "user@example.com",
+                "password": "password123",
+                "email_code": "123456",
+                "invite_code": "ABCD1234"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "注册成功，返回登录凭证",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/AuthData" } } },
+                "example": { "data": { "token": "abc123def456", "auth_data": "Bearer xxxxxxxxxxxxx", "is_admin": false } }
+              }
+            }
+          },
+          "400": { "description": "注册失败（邮箱已注册、验证码错误等）", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "422": { "description": "参数格式验证失败", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/passport/auth/login": {
+      "post": {
+        "tags": ["Passport - 认证"],
+        "summary": "用户登录",
+        "description": "使用邮箱和密码登录，返回 Bearer Token（auth_data）用于后续接口认证。",
+        "operationId": "login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "description": "登录邮箱", "example": "user@example.com" },
+                  "password": { "type": "string", "minLength": 8, "description": "登录密码", "example": "password123" }
+                }
+              },
+              "example": { "email": "user@example.com", "password": "password123" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/AuthData" } } },
+                "example": { "data": { "token": "abc123def456", "auth_data": "Bearer xxxxxxxxxxxxx", "is_admin": false } }
+              }
+            }
+          },
+          "400": { "description": "邮箱或密码错误", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/passport/auth/forget": {
+      "post": {
+        "tags": ["Passport - 认证"],
+        "summary": "忘记密码（重置密码）",
+        "description": "通过邮箱验证码重置密码。需先调用 /passport/comm/sendEmailVerify 发送验证码。",
+        "operationId": "forgetPassword",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "email_code", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "description": "账号邮箱", "example": "user@example.com" },
+                  "email_code": { "type": "string", "description": "邮箱验证码（6位数字）", "example": "123456" },
+                  "password": { "type": "string", "minLength": 8, "description": "新密码，最少8位", "example": "newpassword123" }
+                }
+              },
+              "example": { "email": "user@example.com", "email_code": "123456", "password": "newpassword123" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "重置成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          },
+          "400": { "description": "验证码错误或已过期", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/passport/auth/loginWithMailLink": {
+      "post": {
+        "tags": ["Passport - 认证"],
+        "summary": "发送邮件登录链接",
+        "description": "向指定邮箱发送一次性免密登录链接，点击链接后可通过 /passport/auth/token2Login 换取 auth_data。",
+        "operationId": "loginWithMailLink",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "description": "接收登录链接的邮箱", "example": "user@example.com" },
+                  "redirect": { "type": "string", "description": "登录后重定向的页面名（可选）", "example": "dashboard" }
+                }
+              },
+              "example": { "email": "user@example.com", "redirect": "dashboard" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "发送成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          }
+        }
+      }
+    },
+    "/passport/auth/token2Login": {
+      "get": {
+        "tags": ["Passport - 认证"],
+        "summary": "Token 换取登录态",
+        "description": "使用邮件链接中的 verify 参数换取 auth_data（Bearer Token）。Flutter 客户端通过 Deep Link 捕获邮件链接后，提取 verify 参数调用此接口完成登录。",
+        "operationId": "token2Login",
+        "parameters": [
+          {
+            "name": "verify",
+            "in": "query",
+            "required": true,
+            "description": "邮件链接中的一次性验证码，提取自链接参数",
+            "schema": { "type": "string", "example": "eyJhbGciOiJIUzI1NiJ9..." }
+          },
+          {
+            "name": "redirect",
+            "in": "query",
+            "required": false,
+            "description": "重定向页面（Web 端使用，客户端可忽略）",
+            "schema": { "type": "string", "example": "dashboard" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，返回登录凭证",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/AuthData" } } },
+                "example": { "data": { "token": "abc123def456", "auth_data": "Bearer xxxxxxxxxxxxx", "is_admin": false } }
+              }
+            }
+          },
+          "400": { "description": "Token 无效或已过期", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/passport/auth/getQuickLoginUrl": {
+      "post": {
+        "tags": ["Passport - 认证"],
+        "summary": "获取快速登录 URL（Passport 版）",
+        "description": "使用 auth_data 换取一次性快速登录 URL，用于在外部浏览器打开 Web 面板时自动登录。此接口无需 user 中间件认证。",
+        "operationId": "passportGetQuickLoginUrl",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "auth_data": { "type": "string", "description": "登录后获取的 Bearer Token（auth_data 字段值）", "example": "Bearer xxxxxxxxxxxxx" },
+                  "redirect": { "type": "string", "description": "登录后跳转的页面名", "example": "dashboard" }
+                }
+              },
+              "example": { "auth_data": "Bearer xxxxxxxxxxxxx", "redirect": "dashboard" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "string", "description": "一次性快速登录 URL", "example": "https://example.com/#/login?verify=xxx&redirect=dashboard" } } }
+              }
+            }
+          },
+          "401": { "description": "Token 无效或已过期", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/passport/comm/pv": {
+      "post": {
+        "tags": ["Passport - 认证"],
+        "summary": "记录邀请码浏览量",
+        "description": "当用户通过邀请链接访问注册页时调用，用于统计邀请码的访问次数（PV）。",
+        "operationId": "inviteCodePv",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "invite_code": { "type": "string", "description": "邀请码", "example": "ABCD1234" }
+                }
+              },
+              "example": { "invite_code": "ABCD1234" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          }
+        }
+      }
+    },
+    "/user/checkLogin": {
+      "get": {
+        "tags": ["User - 用户信息"],
+        "summary": "检查登录状态",
+        "description": "验证当前 Token 是否有效，可用于 App 启动时判断是否需要重新登录。",
+        "operationId": "checkLogin",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "is_login": { "type": "boolean", "description": "是否已登录", "example": true },
+                        "is_admin": { "type": "boolean", "description": "是否为管理员（仅管理员账号时返回此字段）", "example": true }
+                      }
+                    }
+                  }
+                },
+                "example": { "data": { "is_login": true } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/info": {
+      "get": {
+        "tags": ["User - 用户信息"],
+        "summary": "获取用户基本信息",
+        "description": "获取当前登录用户的基本信息，包括邮箱、余额、套餐、流量额度等。",
+        "operationId": "getUserInfo",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "email": { "type": "string", "example": "user@example.com" },
+                        "transfer_enable": { "type": "integer", "description": "总流量额度（字节）", "example": 107374182400 },
+                        "last_login_at": { "type": "integer", "description": "最后登录时间（Unix时间戳）", "example": 1700000000 },
+                        "created_at": { "type": "integer", "description": "注册时间（Unix时间戳）", "example": 1700000000 },
+                        "banned": { "type": "integer", "description": "是否封禁：0正常 / 1封禁", "example": 0 },
+                        "remind_expire": { "type": "integer", "description": "到期提醒开关：0关 / 1开", "example": 1 },
+                        "remind_traffic": { "type": "integer", "description": "流量提醒开关：0关 / 1开", "example": 1 },
+                        "expired_at": { "type": "integer", "nullable": true, "description": "订阅到期时间（Unix时间戳），null表示永不过期", "example": 1730000000 },
+                        "balance": { "type": "integer", "description": "账户余额（分）", "example": 1000 },
+                        "commission_balance": { "type": "integer", "description": "佣金余额（分）", "example": 500 },
+                        "plan_id": { "type": "integer", "nullable": true, "description": "当前套餐ID，null表示无套餐", "example": 1 },
+                        "discount": { "type": "integer", "description": "专属折扣（0表示无折扣，10表示九折）", "example": 0 },
+                        "commission_rate": { "type": "integer", "nullable": true, "description": "专属佣金比例（%），null表示使用系统默认", "example": 10 },
+                        "telegram_id": { "type": "integer", "nullable": true, "description": "已绑定的 Telegram 用户ID", "example": null },
+                        "uuid": { "type": "string", "description": "用户唯一标识（UUID格式）", "example": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" },
+                        "avatar_url": { "type": "string", "description": "Gravatar 头像 URL", "example": "https://cdn.v2ex.com/gravatar/xxx?s=64&d=identicon" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/getSubscribe": {
+      "get": {
+        "tags": ["User - 用户信息"],
+        "summary": "获取订阅信息",
+        "description": "获取用户当前订阅状态，包括订阅链接、流量使用情况、套餐详情等。订阅链接可直接用于代理客户端导入。",
+        "operationId": "getSubscribe",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "plan_id": { "type": "integer", "nullable": true, "description": "当前套餐ID", "example": 1 },
+                        "token": { "type": "string", "description": "订阅 Token（用于访问 Client 接口）", "example": "abc123def456" },
+                        "expired_at": { "type": "integer", "nullable": true, "description": "订阅到期时间（Unix时间戳）", "example": 1730000000 },
+                        "u": { "type": "integer", "description": "已用上行流量（字节）", "example": 1073741824 },
+                        "d": { "type": "integer", "description": "已用下行流量（字节）", "example": 2147483648 },
+                        "transfer_enable": { "type": "integer", "description": "总流量额度（字节）", "example": 107374182400 },
+                        "email": { "type": "string", "example": "user@example.com" },
+                        "uuid": { "type": "string", "example": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" },
+                        "device_limit": { "type": "integer", "nullable": true, "description": "同时在线设备数限制，null不限", "example": null },
+                        "speed_limit": { "type": "integer", "nullable": true, "description": "限速（Mbps），null不限", "example": null },
+                        "next_reset_at": { "type": "integer", "nullable": true, "description": "下次流量重置时间（Unix时间戳）", "example": null },
+                        "plan": { "$ref": "#/components/schemas/PlanResource" },
+                        "subscribe_url": { "type": "string", "description": "完整订阅链接，可直接导入代理客户端", "example": "https://example.com/s/abc123def456" },
+                        "reset_day": { "type": "integer", "nullable": true, "description": "距离流量重置还有几天，null表示不会重置", "example": 15 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/getStat": {
+      "get": {
+        "tags": ["User - 用户信息"],
+        "summary": "获取用户统计数据",
+        "description": "返回用户相关的待处理事项数量，可用于首页 Badge 展示。",
+        "operationId": "getUserStat",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，返回数组依次为：[待支付订单数, 待处理工单数, 邀请注册用户数]",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "type": "integer" },
+                      "description": "索引0=待支付订单数，索引1=待处理工单数，索引2=邀请注册用户数",
+                      "example": [3, 2, 5]
+                    }
+                  }
+                },
+                "example": { "data": [3, 2, 5] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/changePassword": {
+      "post": {
+        "tags": ["User - 用户信息"],
+        "summary": "修改密码",
+        "description": "验证旧密码后设置新密码。修改成功后建议清除本地 Token 并要求用户重新登录。",
+        "operationId": "changePassword",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["old_password", "new_password"],
+                "properties": {
+                  "old_password": { "type": "string", "description": "当前密码", "example": "oldpassword123" },
+                  "new_password": { "type": "string", "minLength": 8, "description": "新密码，最少8位", "example": "newpassword456" }
+                }
+              },
+              "example": { "old_password": "oldpassword123", "new_password": "newpassword456" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          },
+          "400": { "description": "旧密码错误", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/update": {
+      "post": {
+        "tags": ["User - 用户信息"],
+        "summary": "更新用户通知设置",
+        "description": "更新到期提醒、流量提醒等通知偏好设置。",
+        "operationId": "updateUser",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "remind_expire": { "type": "integer", "description": "到期提醒：0关闭 / 1开启", "enum": [0, 1], "example": 1 },
+                  "remind_traffic": { "type": "integer", "description": "流量用尽提醒：0关闭 / 1开启", "enum": [0, 1], "example": 1 }
+                }
+              },
+              "example": { "remind_expire": 1, "remind_traffic": 1 }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          }
+        }
+      }
+    },
+    "/user/resetSecurity": {
+      "get": {
+        "tags": ["User - 用户信息"],
+        "summary": "重置安全凭证",
+        "description": "重置用户 UUID 和订阅 Token。调用后原订阅链接立即失效，需要重新导入新的订阅链接到所有代理客户端。",
+        "operationId": "resetSecurity",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，返回新的订阅链接",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "string", "description": "新订阅链接", "example": "https://example.com/s/new-token-xxx" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/getQuickLoginUrl": {
+      "post": {
+        "tags": ["User - 用户信息"],
+        "summary": "获取快速登录 URL",
+        "description": "生成一次性快速登录 URL，用于在系统浏览器中打开 Web 面板并自动登录，无需用户再次输入账号密码。",
+        "operationId": "userGetQuickLoginUrl",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "redirect": { "type": "string", "description": "登录后重定向的页面名（可选）", "example": "dashboard" }
+                }
+              },
+              "example": { "redirect": "dashboard" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，返回快速登录 URL",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "string", "description": "快速登录 URL", "example": "https://example.com/#/login?verify=xxx&redirect=dashboard" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/getActiveSession": {
+      "get": {
+        "tags": ["User - 用户信息"],
+        "summary": "获取活跃会话列表",
+        "description": "查询当前账号所有已登录设备的会话信息，可用于多设备管理功能。",
+        "operationId": "getActiveSession",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "description": "会话ID（用于移除会话）", "example": "5" },
+                          "name": { "type": "string", "description": "会话名称（随机字符串）", "example": "XkFj3mNpQr" },
+                          "abilities": { "type": "array", "items": { "type": "string" }, "example": ["*"] },
+                          "last_used_at": { "type": "string", "format": "date-time", "description": "最后使用时间", "example": "2024-01-15T08:30:00.000000Z" },
+                          "created_at": { "type": "string", "format": "date-time", "description": "创建时间", "example": "2024-01-01T00:00:00.000000Z" },
+                          "expires_at": { "type": "string", "format": "date-time", "description": "过期时间", "example": "2025-01-01T00:00:00.000000Z" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/removeActiveSession": {
+      "post": {
+        "tags": ["User - 用户信息"],
+        "summary": "移除活跃会话（退出指定设备）",
+        "description": "强制退出指定设备的登录状态。session_id 从 /user/getActiveSession 接口获取。",
+        "operationId": "removeActiveSession",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["session_id"],
+                "properties": {
+                  "session_id": { "type": "string", "description": "要移除的会话ID", "example": "5" }
+                }
+              },
+              "example": { "session_id": "5" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          }
+        }
+      }
+    },
+    "/user/transfer": {
+      "post": {
+        "tags": ["User - 用户信息"],
+        "summary": "佣金转账户余额",
+        "description": "将指定金额的佣金余额转入账户余额，转入后可用于购买套餐抵扣。单位为分。",
+        "operationId": "transfer",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["transfer_amount"],
+                "properties": {
+                  "transfer_amount": { "type": "integer", "description": "转入金额（分），不能超过当前佣金余额", "example": 500 }
+                }
+              },
+              "example": { "transfer_amount": 500 }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "转账成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          },
+          "400": { "description": "佣金余额不足", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/order/getPaymentMethod": {
+      "get": {
+        "tags": ["User - 订单"],
+        "summary": "获取可用支付方式列表",
+        "description": "获取当前站点所有启用的支付方式，创建订单前调用，id 字段用于 checkout 接口的 method 参数。",
+        "operationId": "getPaymentMethod",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/PaymentMethod" } }
+                  }
+                },
+                "example": {
+                  "data": [
+                    { "id": 1, "name": "支付宝", "payment": "AlipayF2F", "icon": null, "handling_fee_fixed": 0, "handling_fee_percent": 0 }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/order/save": {
+      "post": {
+        "tags": ["User - 订单"],
+        "summary": "创建订单",
+        "description": "创建一个新订单，返回订单号 trade_no。\n\n**流程：** 创建订单 → checkout 发起支付 → check 轮询状态\n\n注意：用户存在未完成订单时会返回错误，需先取消或完成已有订单。",
+        "operationId": "saveOrder",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["plan_id", "period"],
+                "properties": {
+                  "plan_id": { "type": "integer", "description": "套餐ID，从 /user/plan/fetch 获取", "example": 1 },
+                  "period": {
+                    "type": "string",
+                    "description": "购买周期",
+                    "enum": ["month_price", "quarter_price", "half_year_price", "year_price", "two_year_price", "three_year_price", "onetime_price", "reset_price"],
+                    "example": "month_price"
+                  },
+                  "coupon_code": { "type": "string", "description": "优惠券代码（可选，需先通过 /user/coupon/check 验证）", "example": "SAVE10" }
+                }
+              },
+              "example": { "plan_id": 1, "period": "month_price", "coupon_code": "SAVE10" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，返回订单号",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "string", "description": "订单号 trade_no，用于后续 checkout/check/cancel 操作", "example": "TRADE_NO_XXXXXXXX" } } }
+              }
+            }
+          },
+          "400": { "description": "创建失败（有未完成订单、套餐不可购买、库存不足等）", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/order/checkout": {
+      "post": {
+        "tags": ["User - 订单"],
+        "summary": "结算订单（发起支付）",
+        "description": "对指定订单发起支付。根据支付方式不同，返回类型（type）也不同：\n- `-1`：免费订单，直接完成\n- `0`：返回收款信息（如加密货币地址）\n- `1`：返回支付页面 URL，需在浏览器打开",
+        "operationId": "checkout",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["trade_no", "method"],
+                "properties": {
+                  "trade_no": { "type": "string", "description": "订单号，从 /user/order/save 获取", "example": "TRADE_NO_XXXXXXXX" },
+                  "method": { "type": "integer", "description": "支付方式ID，从 /user/order/getPaymentMethod 的 id 字段获取", "example": 1 },
+                  "token": { "type": "string", "description": "Stripe 信用卡 Token（仅 Stripe 支付时需要，通过 Stripe.js 生成）", "example": "tok_visa" }
+                }
+              },
+              "example": { "trade_no": "TRADE_NO_XXXXXXXX", "method": 1 }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "integer", "description": "-1=免费已完成 / 0=返回收款信息 / 1=跳转支付URL", "example": 1 },
+                    "data": { "description": "type=1时为支付URL字符串，type=0时为收款详情对象，type=-1时为true", "example": "https://pay.example.com/xxx" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/order/check": {
+      "get": {
+        "tags": ["User - 订单"],
+        "summary": "查询订单支付状态",
+        "description": "轮询订单支付状态，在用户完成支付后每隔3-5秒调用一次，直到状态变为3（已完成）或2（已取消）。",
+        "operationId": "checkOrder",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "trade_no",
+            "in": "query",
+            "required": true,
+            "description": "订单号",
+            "schema": { "type": "string", "example": "TRADE_NO_XXXXXXXX" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "integer", "description": "0=待支付 / 1=开通中 / 2=已取消 / 3=已完成", "example": 1 } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/order/fetch": {
+      "get": {
+        "tags": ["User - 订单"],
+        "summary": "获取订单列表",
+        "description": "获取当前用户的全部订单，支持按状态过滤，按创建时间倒序排列。",
+        "operationId": "fetchOrders",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "按状态筛选：0=待支付 / 1=开通中 / 2=已取消 / 3=已完成，不传则返回全部",
+            "schema": { "type": "integer", "enum": [0, 1, 2, 3] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/OrderResource" } } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/order/detail": {
+      "get": {
+        "tags": ["User - 订单"],
+        "summary": "获取订单详情",
+        "description": "根据订单号获取订单详情，包含套餐信息和关联的升级来源订单。",
+        "operationId": "orderDetail",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "trade_no",
+            "in": "query",
+            "required": true,
+            "description": "订单号",
+            "schema": { "type": "string", "example": "TRADE_NO_XXXXXXXX" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/OrderResource" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/order/cancel": {
+      "post": {
+        "tags": ["User - 订单"],
+        "summary": "取消订单",
+        "description": "取消指定订单，只能取消状态为 0（待支付）的订单。取消后订单状态变为 2（已取消）。",
+        "operationId": "cancelOrder",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["trade_no"],
+                "properties": {
+                  "trade_no": { "type": "string", "description": "要取消的订单号", "example": "TRADE_NO_XXXXXXXX" }
+                }
+              },
+              "example": { "trade_no": "TRADE_NO_XXXXXXXX" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "取消成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          },
+          "400": { "description": "订单不存在或不是待支付状态", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/plan/fetch": {
+      "get": {
+        "tags": ["User - 套餐"],
+        "summary": "获取套餐列表（已登录用户）",
+        "description": "获取当前用户可购买的套餐。传入 id 则返回单个套餐详情（包含可用性检查），不传则返回全部可用套餐列表。",
+        "operationId": "fetchPlans",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "description": "套餐ID（传入则返回单个套餐详情，同时验证该套餐对当前用户是否可用）",
+            "schema": { "type": "integer", "example": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "oneOf": [
+                        { "$ref": "#/components/schemas/PlanResource" },
+                        { "type": "array", "items": { "$ref": "#/components/schemas/PlanResource" } }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/server/fetch": {
+      "get": {
+        "tags": ["User - 节点"],
+        "summary": "获取可用节点列表",
+        "description": "获取当前用户可用的代理节点列表。支持 ETag 缓存优化，若节点列表未变化则返回 304，建议客户端缓存响应的 ETag 值用于下次请求。",
+        "operationId": "fetchServers",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "上次响应头中的 ETag 值，用于缓存验证。若节点未变化，服务器返回 304 Not Modified",
+            "schema": { "type": "string", "example": "\"sha1hashvalue\"" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，节点列表有变化",
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "节点列表内容摘要，保存此值用于下次请求的 If-None-Match 头" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/NodeResource" } } } }
+              }
+            }
+          },
+          "304": { "description": "节点列表未变化，使用本地缓存数据" }
+        }
+      }
+    },
+    "/user/ticket/fetch": {
+      "get": {
+        "tags": ["User - 工单"],
+        "summary": "获取工单列表 / 工单详情",
+        "description": "不传 id：返回工单列表（不含消息记录）。\n传入 id：返回指定工单详情（含全部消息记录，is_me 字段标识消息发送方）。",
+        "operationId": "fetchTickets",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "description": "工单ID（传入则返回详情含消息记录，不传则返回列表）",
+            "schema": { "type": "integer", "example": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "oneOf": [
+                        { "$ref": "#/components/schemas/TicketResource" },
+                        { "type": "array", "items": { "$ref": "#/components/schemas/TicketResource" } }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/ticket/save": {
+      "post": {
+        "tags": ["User - 工单"],
+        "summary": "创建工单",
+        "description": "创建一个新的客服工单，创建后工单状态为0（开启），reply_status 为1（等待客服回复）。",
+        "operationId": "saveTicket",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["subject", "level", "message"],
+                "properties": {
+                  "subject": { "type": "string", "description": "工单标题，简要描述问题", "example": "无法连接香港节点" },
+                  "level": { "type": "integer", "description": "优先级：0=低 / 1=中 / 2=高（紧急）", "enum": [0, 1, 2], "example": 1 },
+                  "message": { "type": "string", "description": "问题详细描述，尽量包含设备信息、错误截图描述等", "example": "使用 iPhone 15 Pro，Clash 客户端，香港节点连接后 5 秒断开，已尝试重启客户端。" }
+                }
+              },
+              "example": { "subject": "无法连接香港节点", "level": 1, "message": "使用 iPhone 15 Pro，Clash 客户端，香港节点连接后 5 秒断开。" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          }
+        }
+      }
+    },
+    "/user/ticket/reply": {
+      "post": {
+        "tags": ["User - 工单"],
+        "summary": "回复工单",
+        "description": "向指定工单发送回复消息。工单状态为1（已关闭）时无法回复。",
+        "operationId": "replyTicket",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["id", "message"],
+                "properties": {
+                  "id": { "type": "integer", "description": "工单ID", "example": 1 },
+                  "message": { "type": "string", "description": "回复内容", "example": "按照您的建议更换节点后已恢复，感谢！" }
+                }
+              },
+              "example": { "id": 1, "message": "按照您的建议更换节点后已恢复，感谢！" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "回复成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          },
+          "400": { "description": "工单不存在或已关闭", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/ticket/close": {
+      "post": {
+        "tags": ["User - 工单"],
+        "summary": "关闭工单",
+        "description": "将工单状态设置为1（已关闭）。关闭后无法继续回复。",
+        "operationId": "closeTicket",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                  "id": { "type": "integer", "description": "要关闭的工单ID", "example": 1 }
+                }
+              },
+              "example": { "id": 1 }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "关闭成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          }
+        }
+      }
+    },
+    "/user/ticket/withdraw": {
+      "post": {
+        "tags": ["User - 工单"],
+        "summary": "申请佣金提现",
+        "description": "通过创建工单的方式申请佣金提现。可用提现方式从 /user/comm/config 的 withdraw_methods 字段获取。需满足最低提现金额要求。",
+        "operationId": "withdraw",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["withdraw_method", "withdraw_account"],
+                "properties": {
+                  "withdraw_method": { "type": "string", "description": "提现方式，从 /user/comm/config 的 withdraw_methods 数组中选取", "example": "USDT-TRC20" },
+                  "withdraw_account": { "type": "string", "description": "提现收款账户（钱包地址/支付宝账号等）", "example": "TXXXxxxxXXXXxxxx" }
+                }
+              },
+              "example": { "withdraw_method": "USDT-TRC20", "withdraw_account": "TXXXxxxxXXXXxxxx" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "申请成功，系统已创建提现工单",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          },
+          "422": { "description": "提现金额不足最低限额或提现方式不支持", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/invite/fetch": {
+      "get": {
+        "tags": ["User - 邀请佣金"],
+        "summary": "获取邀请信息与佣金统计",
+        "description": "获取用户的邀请码列表及佣金统计数据，stat 数组依次为：邀请注册数、有效佣金、确认中佣金、佣金比例%、可用佣金余额。",
+        "operationId": "fetchInvite",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "codes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "user_id": { "type": "integer" },
+                              "code": { "type": "string", "description": "邀请码", "example": "ABCD1234" },
+                              "pv": { "type": "integer", "description": "邀请链接访问次数", "example": 10 },
+                              "status": { "type": "integer", "description": "0=可用 / 1=已使用", "example": 0 },
+                              "created_at": { "type": "integer" },
+                              "updated_at": { "type": "integer" }
+                            }
+                          }
+                        },
+                        "stat": {
+                          "type": "array",
+                          "description": "[0]=邀请注册数, [1]=已到账佣金(分), [2]=确认中佣金(分), [3]=佣金比例(%), [4]=可用佣金余额(分)",
+                          "items": { "type": "integer" },
+                          "example": [100, 50000, 5000, 10, 30000]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/invite/save": {
+      "get": {
+        "tags": ["User - 邀请佣金"],
+        "summary": "生成新邀请码",
+        "description": "生成一个新的8位随机邀请码。每位用户可生成的邀请码数量有上限（由系统配置决定，默认5个）。",
+        "operationId": "saveInviteCode",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "boolean", "example": true } } } } }
+          },
+          "400": { "description": "已达到生成数量上限", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/invite/details": {
+      "get": {
+        "tags": ["User - 邀请佣金"],
+        "summary": "获取佣金明细（分页）",
+        "description": "获取佣金收入明细列表，按时间倒序排列，支持分页。",
+        "operationId": "inviteDetails",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "current",
+            "in": "query",
+            "required": false,
+            "description": "页码，从1开始，默认1",
+            "schema": { "type": "integer", "default": 1, "minimum": 1, "example": 1 }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "每页条数，最小10，默认10",
+            "schema": { "type": "integer", "default": 10, "minimum": 10, "example": 10 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "integer" },
+                          "order_amount": { "type": "integer", "description": "被邀请人订单金额（分）" },
+                          "trade_no": { "type": "string", "description": "关联订单号" },
+                          "get_amount": { "type": "integer", "description": "本次获得佣金（分）" },
+                          "created_at": { "type": "integer" }
+                        }
+                      }
+                    },
+                    "total": { "type": "integer", "description": "总记录数", "example": 50 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/notice/fetch": {
+      "get": {
+        "tags": ["User - 公告"],
+        "summary": "获取公告列表（分页）",
+        "description": "获取站点公告通知，按 sort 字段升序、id 降序排列，每页固定5条。",
+        "operationId": "fetchNotices",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "current",
+            "in": "query",
+            "required": false,
+            "description": "页码，从1开始，默认1，每页5条",
+            "schema": { "type": "integer", "default": 1, "minimum": 1, "example": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "integer" },
+                          "title": { "type": "string", "description": "公告标题", "example": "系统维护通知" },
+                          "content": { "type": "string", "description": "公告内容（HTML格式）", "example": "<p>系统将于明日凌晨2点进行维护...</p>" },
+                          "img_url": { "type": "string", "nullable": true, "description": "公告配图URL" },
+                          "tags": { "type": "array", "items": { "type": "string" }, "description": "公告标签" },
+                          "show": { "type": "boolean" },
+                          "sort": { "type": "integer" },
+                          "created_at": { "type": "integer" },
+                          "updated_at": { "type": "integer" }
+                        }
+                      }
+                    },
+                    "total": { "type": "integer", "description": "公告总数", "example": 10 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/coupon/check": {
+      "post": {
+        "tags": ["User - 优惠券"],
+        "summary": "验证优惠券",
+        "description": "验证优惠券是否有效，并返回折扣信息。建议在用户输入优惠券时实时调用，在 /user/order/save 中通过 coupon_code 字段提交。",
+        "operationId": "checkCoupon",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["code"],
+                "properties": {
+                  "code": { "type": "string", "description": "优惠券代码", "example": "SAVE10" },
+                  "plan_id": { "type": "integer", "description": "套餐ID（若优惠券限制套餐，传入此参数校验适用性）", "example": 1 },
+                  "period": { "type": "string", "description": "购买周期（若优惠券限制购买周期，传入此参数校验适用性）", "example": "month_price" }
+                }
+              },
+              "example": { "code": "SAVE10", "plan_id": 1, "period": "month_price" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "优惠券有效，返回优惠券详情",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/CouponResource" } } }
+              }
+            }
+          },
+          "400": { "description": "优惠券无效、已过期或不适用当前套餐/周期", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/gift-card/types": {
+      "get": {
+        "tags": ["User - 礼品卡"],
+        "summary": "获取礼品卡类型列表",
+        "description": "获取系统支持的礼品卡类型及其显示名称，用于 UI 展示。",
+        "operationId": "getGiftCardTypes",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "types": {
+                          "type": "object",
+                          "additionalProperties": { "type": "string" },
+                          "description": "key=类型标识，value=中文名称",
+                          "example": { "traffic": "流量奖励", "balance": "余额充值", "days": "天数延长", "plan": "套餐激活" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/gift-card/check": {
+      "post": {
+        "tags": ["User - 礼品卡"],
+        "summary": "查询礼品卡信息（预览）",
+        "description": "查询礼品卡详情和奖励预览，不执行兑换操作。can_redeem=false 时 reason 字段说明不可兑换的原因。",
+        "operationId": "checkGiftCard",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["code"],
+                "properties": {
+                  "code": { "type": "string", "description": "礼品卡兑换码", "example": "GIFT-XXXX-XXXX-XXXX" }
+                }
+              },
+              "example": { "code": "GIFT-XXXX-XXXX-XXXX" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "查询成功（礼品卡本身有效，但不代表当前用户可兑换）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "code_info": { "type": "object", "description": "礼品卡基本信息" },
+                        "reward_preview": { "type": "object", "description": "奖励预览（流量字节数/余额分/天数等）" },
+                        "can_redeem": { "type": "boolean", "description": "当前用户是否可以兑换", "example": true },
+                        "reason": { "type": "string", "nullable": true, "description": "不可兑换的原因（can_redeem=false时有值）", "example": null }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "礼品卡不存在、已过期或已禁用", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/gift-card/redeem": {
+      "post": {
+        "tags": ["User - 礼品卡"],
+        "summary": "兑换礼品卡",
+        "description": "兑换礼品卡并立即获得奖励，建议先调用 /user/gift-card/check 确认可兑换后再执行。",
+        "operationId": "redeemGiftCard",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["code"],
+                "properties": {
+                  "code": { "type": "string", "minLength": 8, "maxLength": 32, "description": "礼品卡兑换码（8-32位）", "example": "GIFT-XXXX-XXXX-XXXX" }
+                }
+              },
+              "example": { "code": "GIFT-XXXX-XXXX-XXXX" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "兑换成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "message": { "type": "string", "example": "兑换成功！" },
+                        "rewards": { "type": "object", "description": "实际获得的奖励" },
+                        "invite_rewards": { "nullable": true, "description": "邀请人获得的奖励（如有）" },
+                        "template_name": { "type": "string", "description": "礼品卡模板名称", "example": "流量礼品卡" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "兑换失败（已使用、不满足条件等）", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/user/gift-card/history": {
+      "get": {
+        "tags": ["User - 礼品卡"],
+        "summary": "获取礼品卡兑换记录（分页）",
+        "description": "获取当前用户的礼品卡兑换历史，按时间倒序排列，支持分页。",
+        "operationId": "giftCardHistory",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "页码，从1开始，默认1",
+            "schema": { "type": "integer", "default": 1, "minimum": 1, "example": 1 }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "每页条数，范围1-100，默认15",
+            "schema": { "type": "integer", "default": 15, "minimum": 1, "maximum": 100, "example": 15 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "integer" },
+                          "code": { "type": "string", "description": "部分遮掩的兑换码", "example": "GIFT-XXXX****" },
+                          "template_name": { "type": "string", "example": "流量礼品卡" },
+                          "template_type": { "type": "string", "example": "traffic" },
+                          "template_type_name": { "type": "string", "example": "流量奖励" },
+                          "rewards_given": { "type": "object" },
+                          "invite_rewards": { "nullable": true },
+                          "multiplier_applied": { "type": "number", "description": "倍率系数", "example": 1.0 },
+                          "created_at": { "type": "string", "format": "date-time" }
+                        }
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "current_page": { "type": "integer", "example": 1 },
+                        "last_page": { "type": "integer", "example": 5 },
+                        "per_page": { "type": "integer", "example": 15 },
+                        "total": { "type": "integer", "example": 70 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/gift-card/detail": {
+      "get": {
+        "tags": ["User - 礼品卡"],
+        "summary": "获取礼品卡兑换记录详情",
+        "description": "获取指定兑换记录的完整信息，包含礼品卡模板详情和邀请人信息。",
+        "operationId": "giftCardDetail",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "兑换记录ID，从 /user/gift-card/history 列表中获取",
+            "schema": { "type": "integer", "example": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "integer" },
+                        "code": { "type": "string" },
+                        "template": { "type": "object", "description": "礼品卡模板详情（名称、描述、图标、主题色等）" },
+                        "rewards_given": { "type": "object" },
+                        "invite_rewards": { "nullable": true },
+                        "invite_user": { "nullable": true, "type": "object", "description": "邀请人信息（如有）" },
+                        "user_level_at_use": { "type": "integer" },
+                        "plan_id_at_use": { "type": "integer", "nullable": true },
+                        "multiplier_applied": { "type": "number" },
+                        "notes": { "type": "string", "nullable": true },
+                        "created_at": { "type": "string", "format": "date-time" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/knowledge/getCategory": {
+      "get": {
+        "tags": ["User - 知识库"],
+        "summary": "获取知识库分类列表",
+        "description": "获取所有知识库文章的分类名称，用于导航菜单展示。",
+        "operationId": "getKnowledgeCategory",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "description": "分类名称列表",
+                      "example": ["使用教程", "常见问题", "客户端下载"]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/knowledge/fetch": {
+      "get": {
+        "tags": ["User - 知识库"],
+        "summary": "获取知识库文章",
+        "description": "不传 id：返回按分类分组的文章列表（不含正文body）。\n传入 id：返回单篇文章完整内容（含HTML正文，会自动替换订阅链接占位符）。\n有效订阅用户才能看到 access 标签包裹的内容。",
+        "operationId": "fetchKnowledge",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "description": "文章ID（传入则返回单篇完整文章）",
+            "schema": { "type": "integer", "minimum": 1, "example": 1 }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "description": "语言过滤，如 zh-CN、en-US",
+            "schema": { "type": "string", "maxLength": 10, "example": "zh-CN" }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "description": "关键词搜索（匹配标题和正文，最长255字符）",
+            "schema": { "type": "string", "maxLength": 255, "example": "Clash" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "description": "传 id 时为单篇文章对象（含 body），不传时为按分类名称分组的文章集合" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/stat/getTrafficLog": {
+      "get": {
+        "tags": ["User - 流量统计"],
+        "summary": "获取本月流量使用日志",
+        "description": "获取当前自然月从月初至今的每日流量使用记录，按时间倒序排列，可用于绘制流量使用折线图。",
+        "operationId": "getTrafficLog",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "d": { "type": "integer", "description": "当日下行流量（字节）", "example": 2147483648 },
+                          "u": { "type": "integer", "description": "当日上行流量（字节）", "example": 1073741824 },
+                          "record_at": { "type": "integer", "description": "记录日期（Unix时间戳，精确到天）", "example": 1700000000 },
+                          "server_rate": { "type": "number", "description": "节点流量倍率（实际消耗 = (u+d) × server_rate）", "example": 1.0 }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/telegram/getBotInfo": {
+      "get": {
+        "tags": ["User - Telegram"],
+        "summary": "获取 Telegram Bot 信息",
+        "description": "获取当前站点绑定的 Telegram Bot 用户名，用于引导用户在 Telegram 中搜索并绑定 Bot。",
+        "operationId": "getTelegramBotInfo",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "username": { "type": "string", "description": "Bot 的 Telegram 用户名（不含@）", "example": "MyProxyBot" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/comm/config": {
+      "get": {
+        "tags": ["User - 通用配置"],
+        "summary": "获取用户端站点通用配置",
+        "description": "获取货币符号、提现方式、Telegram 开关、佣金分配比例等运营配置信息。建议 App 启动时调用并缓存。",
+        "operationId": "getUserCommConfig",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "is_telegram": { "type": "integer", "description": "是否开启 Telegram Bot：0否 / 1是", "example": 1 },
+                        "telegram_discuss_link": { "type": "string", "nullable": true, "description": "Telegram 讨论群链接", "example": "https://t.me/mygroup" },
+                        "stripe_pk": { "type": "string", "nullable": true, "description": "Stripe 公钥（建议用 /user/comm/getStripePublicKey 接口获取）" },
+                        "withdraw_methods": { "type": "array", "items": { "type": "string" }, "description": "支持的提现方式列表", "example": ["USDT-TRC20", "支付宝"] },
+                        "withdraw_close": { "type": "integer", "description": "是否关闭提现功能：0开放 / 1关闭", "example": 0 },
+                        "currency": { "type": "string", "description": "货币代码（ISO 4217）", "example": "CNY" },
+                        "currency_symbol": { "type": "string", "description": "货币符号", "example": "¥" },
+                        "commission_distribution_enable": { "type": "integer", "description": "是否开启多级分销：0否 / 1是", "example": 0 },
+                        "commission_distribution_l1": { "nullable": true, "description": "一级分销佣金比例（%）", "example": 30 },
+                        "commission_distribution_l2": { "nullable": true, "description": "二级分销佣金比例（%）", "example": 20 },
+                        "commission_distribution_l3": { "nullable": true, "description": "三级分销佣金比例（%）", "example": 10 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/comm/getStripePublicKey": {
+      "post": {
+        "tags": ["User - 通用配置"],
+        "summary": "获取 Stripe 支付公钥",
+        "description": "根据支付方式ID获取对应的 Stripe 公钥，在 Flutter 端使用 Stripe SDK 发起信用卡支付前调用。",
+        "operationId": "getStripePublicKey",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/AuthorizationHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                  "id": { "type": "integer", "description": "Stripe 支付方式的 ID（从 /user/order/getPaymentMethod 中 payment=StripeCredit 的条目获取）", "example": 2 }
+                }
+              },
+              "example": { "id": 2 }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，返回 Stripe 公钥",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "data": { "type": "string", "description": "Stripe 公钥（pk_live_xxx 格式）", "example": "pk_live_xxx" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/client/subscribe": {
+      "get": {
+        "tags": ["Client - 订阅"],
+        "summary": "获取订阅配置（代理节点）",
+        "description": "通过订阅 Token 获取代理节点配置文件，根据 flag 参数自动适配输出格式。\n\n**认证方式**：订阅 Token（非 Bearer Token），通过 token 参数或在订阅 URL 路径中传入。\n\n**支持的 flag 值**：clash / mihomo / sing-box / shadowrocket / quantumultx / surge / v2rayn / loon",
+        "operationId": "subscribe",
+        "parameters": [
+          { "$ref": "#/components/parameters/SubscribeToken" },
+          {
+            "name": "flag",
+            "in": "query",
+            "required": false,
+            "description": "客户端标识，用于适配配置格式。也可通过请求头 User-Agent 自动识别",
+            "schema": { "type": "string", "example": "clash" }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "description": "节点协议类型过滤，多个用逗号分隔，不传或传 all 表示全部类型",
+            "schema": { "type": "string", "example": "vmess,trojan" }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "节点名称/标签关键词过滤，多个用逗号分隔，最长20字符",
+            "schema": { "type": "string", "maxLength": 20, "example": "香港,日本" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，返回对应客户端格式的配置内容",
+            "content": {
+              "text/plain": { "schema": { "type": "string", "description": "Base64 编码的节点列表（通用客户端）" } },
+              "application/x-yaml": { "schema": { "type": "string", "description": "Clash / Mihomo YAML 配置文件" } },
+              "application/json": { "schema": { "type": "object", "description": "Sing-Box JSON 配置文件" } }
+            }
+          },
+          "403": { "description": "订阅不可用（Token无效、账号过期或流量耗尽）" }
+        }
+      }
+    },
+    "/client/app/getVersion": {
+      "get": {
+        "tags": ["Client - 订阅"],
+        "summary": "获取客户端版本信息",
+        "description": "获取各平台客户端的最新版本号及下载链接，可用于实现客户端自动更新检测。",
+        "operationId": "getVersion",
+        "parameters": [
+          { "$ref": "#/components/parameters/SubscribeToken" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "windows_version": { "type": "string", "nullable": true, "description": "Windows 最新版本号", "example": "4.0.0" },
+                        "windows_download_url": { "type": "string", "nullable": true, "description": "Windows 下载链接", "example": "https://example.com/download/windows" },
+                        "macos_version": { "type": "string", "nullable": true, "description": "macOS 最新版本号", "example": "4.0.0" },
+                        "macos_download_url": { "type": "string", "nullable": true, "description": "macOS 下载链接", "example": "https://example.com/download/macos" },
+                        "android_version": { "type": "string", "nullable": true, "description": "Android 最新版本号", "example": "4.0.0" },
+                        "android_download_url": { "type": "string", "nullable": true, "description": "Android 下载链接", "example": "https://example.com/download/android" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/client/app/getConfig": {
+      "get": {
+        "tags": ["Client - 订阅"],
+        "summary": "获取 Clash 配置文件（旧版）",
+        "description": "返回 YAML 格式的 Clash 配置文件，仅支持 shadowsocks/vmess/trojan 节点。**新版 Flutter 客户端建议使用 /client/subscribe 接口**。",
+        "operationId": "getClashConfig",
+        "parameters": [
+          { "$ref": "#/components/parameters/SubscribeToken" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clash YAML 配置文件内容",
+            "content": {
+              "application/x-yaml": { "schema": { "type": "string", "description": "完整的 Clash 配置文件" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
